@@ -1,0 +1,37 @@
+---
+- name: Create PostgreSQL user for Nextcloud
+  community.postgresql.postgresql_user:
+    name: "{{ nextcloud_db_user }}"
+    password: "{{ nextcloud_db_password }}"
+    role_attr_flags: "LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION"
+    login_unix_socket: /var/run/postgresql
+    no_password_changes: true
+    state: present
+  become_user: postgres
+  no_log: true
+
+- name: Create PostgreSQL database for Nextcloud
+  community.postgresql.postgresql_db:
+    name: "{{ nextcloud_db_name }}"
+    owner: "{{ nextcloud_db_user }}"
+    encoding: UTF8
+    template: template0
+    login_unix_socket: /var/run/postgresql
+    state: present
+  become_user: postgres
+
+- name: Verify Nextcloud database connection
+  community.postgresql.postgresql_ping:
+    login_db: "{{ nextcloud_db_name }}"
+    login_host: "{{ nextcloud_db_host }}"
+    login_user: "{{ nextcloud_db_user }}"
+    login_password: "{{ nextcloud_db_password }}"
+  register: nextcloud_db_check
+  no_log: true
+
+- name: Verify database availability
+  ansible.builtin.assert:
+    that:
+      - nextcloud_db_check.is_available | default(false)
+    fail_msg: "Cannot connect to the Nextcloud database. Verify the database password."
+    success_msg: "Nextcloud database connection is available."

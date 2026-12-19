@@ -1,0 +1,52 @@
+---
+- name: Deploy Nextcloud
+  hosts: nextcloud
+  become: true
+  gather_facts: false
+
+  vars:
+    nextcloud_db_name: nextcloud
+    nextcloud_db_user: nextcloud
+    nextcloud_db_host: "127.0.0.1"
+    nextcloud_db_password: "{{ lookup('ansible.builtin.env', 'NEXTCLOUD_DB_PASSWORD') }}"
+
+    nextcloud_admin_user: admin
+    nextcloud_admin_password: "{{ lookup('ansible.builtin.env', 'NEXTCLOUD_ADMIN_PASSWORD') }}"
+
+  pre_tasks:
+    - name: Wait for virtual machine connection
+      ansible.builtin.wait_for_connection:
+        timeout: 180
+        connect_timeout: 10
+        sleep: 5
+
+    - name: Gather system facts
+      ansible.builtin.setup:
+
+    - name: Verify supported operating system
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Ubuntu'
+          - ansible_facts['distribution_release'] == 'noble'
+        fail_msg: "Ubuntu 24.04 LTS is required."
+
+    - name: Validate required secret environment variables
+      ansible.builtin.assert:
+        that:
+          - nextcloud_db_password | length >= 16
+          - nextcloud_admin_password | length >= 16
+        fail_msg: "Set NEXTCLOUD_DB_PASSWORD and NEXTCLOUD_ADMIN_PASSWORD."
+      no_log: true
+
+  tasks:
+    - name: Install and configure system packages
+      ansible.builtin.import_tasks: tasks/packages.yml
+
+    - name: Configure PostgreSQL database
+      ansible.builtin.import_tasks: tasks/database.yml
+
+  handlers:
+    - name: Reload Apache
+      ansible.builtin.service:
+        name: apache2
+        state: reloaded

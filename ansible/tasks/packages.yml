@@ -1,0 +1,66 @@
+---
+- name: Install required system packages
+  ansible.builtin.apt:
+    name:
+      - apache2
+      - postgresql-16
+      - python3-psycopg2
+      - acl
+      - ca-certificates
+      - bzip2
+      - tar
+      - libapache2-mod-php8.3
+      - php8.3
+      - php8.3-cli
+      - php8.3-common
+      - php8.3-curl
+      - php8.3-gd
+      - php8.3-intl
+      - php8.3-mbstring
+      - php8.3-xml
+      - php8.3-zip
+      - php8.3-pgsql
+      - php8.3-bcmath
+      - php8.3-opcache
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 180
+
+- name: Ensure Apache service is enabled and running
+  ansible.builtin.service:
+    name: apache2
+    state: started
+    enabled: true
+
+- name: Ensure PostgreSQL service is enabled and running
+  ansible.builtin.service:
+    name: postgresql
+    state: started
+    enabled: true
+
+- name: Enable required Apache modules
+  community.general.apache2_module:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - rewrite
+    - headers
+    - env
+    - dir
+    - mime
+  notify: Reload Apache
+
+- name: Configure PHP settings for Nextcloud
+  ansible.builtin.copy:
+    dest: /etc/php/8.3/apache2/conf.d/99-nextcloud.ini
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      memory_limit = 512M
+      upload_max_filesize = 512M
+      post_max_size = 600M
+      max_execution_time = 300
+      max_input_time = 300
+  notify: Reload Apache
