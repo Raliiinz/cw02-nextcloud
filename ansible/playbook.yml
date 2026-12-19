@@ -5,6 +5,14 @@
   gather_facts: false
 
   vars:
+    nextcloud_version: "30.0.17"
+    nextcloud_install_dir: /var/www/nextcloud
+    nextcloud_data_dir: /var/www/nextcloud-data
+    nextcloud_cache_dir: /var/cache/nextcloud
+
+    nextcloud_archive_name: "nextcloud-{{ nextcloud_version }}.tar.bz2"
+    nextcloud_archive_url: "https://download.nextcloud.com/server/releases/{{ nextcloud_archive_name }}"
+
     nextcloud_db_name: nextcloud
     nextcloud_db_user: nextcloud
     nextcloud_db_host: "127.0.0.1"
@@ -44,6 +52,9 @@
 
     - name: Configure PostgreSQL database
       ansible.builtin.import_tasks: tasks/database.yml
+
+    - name: Install and configure Nextcloud
+      ansible.builtin.import_tasks: tasks/nextcloud.yml
 
   handlers:
     - name: Reload Apache

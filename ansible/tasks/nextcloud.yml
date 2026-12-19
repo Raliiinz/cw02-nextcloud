@@ -1,0 +1,159 @@
+---
+- name: Check whether Nextcloud is already installed
+  ansible.builtin.stat:
+    path: "{{ nextcloud_install_dir }}/config/config.php"
+    get_checksum: false
+    get_mime: false
+  register: nextcloud_config
+
+- name: Prepare Nextcloud installation
+  when: not nextcloud_config.stat.exists
+  block:
+    - name: Create archive cache directory
+      ansible.builtin.file:
+        path: "{{ nextcloud_cache_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Download official Nextcloud archive
+      ansible.builtin.get_url:
+        url: "{{ nextcloud_archive_url }}"
+        dest: "{{ nextcloud_cache_dir }}/{{ nextcloud_archive_name }}"
+        checksum: "sha256:{{ nextcloud_archive_url }}.sha256"
+        owner: root
+        group: root
+        mode: "0644"
+        timeout: 120
+      register: nextcloud_download
+      retries: 3
+      delay: 5
+      until: nextcloud_download is succeeded
+
+    - name: Extract Nextcloud archive
+      ansible.builtin.unarchive:
+        src: "{{ nextcloud_cache_dir }}/{{ nextcloud_archive_name }}"
+        dest: /var/www
+        remote_src: true
+        owner: www-data
+        group: www-data
+        creates: "{{ nextcloud_install_dir }}/occ"
+
+    - name: Set Nextcloud installation ownership
+      ansible.builtin.file:
+        path: "{{ nextcloud_install_dir }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        recurse: true
+
+- name: Ensure Nextcloud data directory exists
+  ansible.builtin.file:
+    path: "{{ nextcloud_data_dir }}"
+    state: directory
+    owner: www-data
+    group: www-data
+    mode: "0770"
+
+- name: Install Nextcloud using OCC
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/php
+      - occ
+      - maintenance:install
+      - "--database=pgsql"
+      - "--database-host={{ nextcloud_db_host }}"
+      - "--database-name={{ nextcloud_db_name }}"
+      - "--database-user={{ nextcloud_db_user }}"
+      - "--database-pass={{ nextcloud_db_password }}"
+      - "--admin-user={{ nextcloud_admin_user }}"
+      - "--admin-pass={{ nextcloud_admin_password }}"
+      - "--data-dir={{ nextcloud_data_dir }}"
+    chdir: "{{ nextcloud_install_dir }}"
+    creates: "{{ nextcloud_install_dir }}/config/config.php"
+  become_user: www-data
+  when: not nextcloud_config.stat.exists
+  no_log: true
+
+- name: Read current trusted domains
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/php
+      - occ
+      - config:system:get
+      - trusted_domains
+    chdir: "{{ nextcloud_install_dir }}"
+  become_user: www-data
+  register: current_trusted_domains
+  changed_when: false
+
+- name: Configure trusted domains
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/php
+      - occ
+      - config:system:set
+      - trusted_domains
+      - "{{ item.index }}"
+      - "--value={{ item.domain }}"
+    chdir: "{{ nextcloud_install_dir }}"
+  become_user: www-data
+  loop:
+    - index: "0"
+      domain: "{{ ansible_host }}"
+    - index: "1"
+      domain: "{{ nextcloud_domain }}"
+  loop_control:
+    label: "{{ item.domain }}"
+  when: >
+    (current_trusted_domains.stdout_lines[item.index | int] | default(''))
+    != item.domain
+
+- name: Read current CLI URL
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/php
+      - occ
+      - config:system:get
+      - overwrite.cli.url
+    chdir: "{{ nextcloud_install_dir }}"
+  become_user: www-data
+  register: current_cli_url
+  changed_when: false
+  failed_when: current_cli_url.rc not in [0, 1]
+
+- name: Configure Nextcloud CLI URL
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/php
+      - occ
+      - config:system:set
+      - overwrite.cli.url
+      - "--value=http://{{ nextcloud_domain }}"
+    chdir: "{{ nextcloud_install_dir }}"
+  become_user: www-data
+  when: >
+    (current_cli_url.stdout | trim)
+    != ('http://' ~ nextcloud_domain)
+
+- name: Check Nextcloud installation status
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/php
+      - occ
+      - status
+      - "--output=json"
+    chdir: "{{ nextcloud_install_dir }}"
+  become_user: www-data
+  register: nextcloud_status
+  changed_when: false
+
+- name: Verify successful Nextcloud installation
+  ansible.builtin.assert:
+    that:
+      - (nextcloud_status.stdout | from_json).installed
+      - not (nextcloud_status.stdout | from_json).maintenance
+      - (nextcloud_status.stdout | from_json).versionstring == nextcloud_version
+    success_msg: "Nextcloud {{ nextcloud_version }} is installed successfully."
+    fail_msg: "Nextcloud installation verification failed."
