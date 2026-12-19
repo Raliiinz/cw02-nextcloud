@@ -38,6 +38,7 @@
   loop:
     - "{{ nextcloud_domain }}"
     - "{{ ansible_host }}"
+  no_log: true
 
 - name: Check Nextcloud HTTP status endpoint
   ansible.builtin.uri:
@@ -53,15 +54,19 @@
     - "{{ nextcloud_domain }}"
     - "{{ ansible_host }}"
   register: nextcloud_http_status
+  no_log: true
 
 - name: Verify Nextcloud is available through Apache
   ansible.builtin.assert:
     that:
-      - item.json.installed
-      - not item.json.maintenance
-      - item.json.versionstring == nextcloud_version
-    success_msg: "Nextcloud HTTP endpoint is available for {{ item.item }}."
-    fail_msg: "Nextcloud HTTP endpoint verification failed."
-  loop: "{{ nextcloud_http_status.results }}"
+      - nextcloud_http_status.results[host_index].json.installed
+      - not nextcloud_http_status.results[host_index].json.maintenance
+      - nextcloud_http_status.results[host_index].json.versionstring == nextcloud_version
+    success_msg: "Nextcloud HTTP endpoint is available for {{ item }}."
+    fail_msg: "Nextcloud HTTP endpoint verification failed for {{ item }}."
+    quiet: true
+  loop:
+    - "{{ nextcloud_domain }}"
+    - "{{ ansible_host }}"
   loop_control:
-    label: "{{ item.item }}"
+    index_var: host_index
