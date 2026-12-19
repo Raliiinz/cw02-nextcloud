@@ -1,0 +1,5 @@
+folder_id           = "YOUR_FOLDER_ID"
+student_number      = "00"
+zone                = "ru-central1-d"
+ssh_public_key_path = "~/.ssh/id_ed25519.pub"
+subnet_cidr         = "10.42.0.0/24"
