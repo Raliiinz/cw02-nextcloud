@@ -1,0 +1,35 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+crash.log
+*.tfplan
+
+# Ansible
+ansible/inventory.ini
+ansible/inventory.yml
+ansible/*.retry
+*.retry
+
+# Secrets
+.env
+.env.*
+!.env.example
+authorized_key.json
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# IDE and macOS
+.vscode/
+.idea/
+.DS_Store
