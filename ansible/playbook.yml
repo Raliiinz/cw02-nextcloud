@@ -56,6 +56,9 @@
     - name: Install and configure Nextcloud
       ansible.builtin.import_tasks: tasks/nextcloud.yml
 
+    - name: Configure Apache virtual host
+      ansible.builtin.import_tasks: tasks/apache.yml
+
   handlers:
     - name: Reload Apache
       ansible.builtin.service:

@@ -1,0 +1,67 @@
+---
+- name: Generate Nextcloud Apache virtual host
+  ansible.builtin.template:
+    src: nextcloud.conf.j2
+    dest: /etc/apache2/sites-available/nextcloud.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload Apache
+
+- name: Enable Nextcloud Apache virtual host
+  ansible.builtin.file:
+    src: /etc/apache2/sites-available/nextcloud.conf
+    dest: /etc/apache2/sites-enabled/nextcloud.conf
+    state: link
+  notify: Reload Apache
+
+- name: Disable default Apache virtual host
+  ansible.builtin.file:
+    path: /etc/apache2/sites-enabled/000-default.conf
+    state: absent
+  notify: Reload Apache
+
+- name: Apply pending Apache configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify Nextcloud HTTP access for trusted hosts
+  ansible.builtin.uri:
+    url: "http://127.0.0.1/"
+    method: HEAD
+    headers:
+      Host: "{{ item }}"
+    follow_redirects: none
+    use_proxy: false
+    status_code:
+      - 200
+      - 302
+  loop:
+    - "{{ nextcloud_domain }}"
+    - "{{ ansible_host }}"
+
+- name: Check Nextcloud HTTP status endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1/status.php"
+    headers:
+      Host: "{{ item }}"
+    method: GET
+    follow_redirects: none
+    use_proxy: false
+    status_code: 200
+    return_content: true
+  loop:
+    - "{{ nextcloud_domain }}"
+    - "{{ ansible_host }}"
+  register: nextcloud_http_status
+
+- name: Verify Nextcloud is available through Apache
+  ansible.builtin.assert:
+    that:
+      - item.json.installed
+      - not item.json.maintenance
+      - item.json.versionstring == nextcloud_version
+    success_msg: "Nextcloud HTTP endpoint is available for {{ item.item }}."
+    fail_msg: "Nextcloud HTTP endpoint verification failed."
+  loop: "{{ nextcloud_http_status.results }}"
+  loop_control:
+    label: "{{ item.item }}"

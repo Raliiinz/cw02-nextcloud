@@ -1,0 +1,35 @@
+<VirtualHost *:80>
+    ServerName {{ nextcloud_domain }}
+    ServerAlias {{ ansible_host }}
+
+    DocumentRoot {{ nextcloud_install_dir }}
+    DirectoryIndex index.php index.html
+
+    <Directory "{{ nextcloud_install_dir }}">
+        Require all granted
+        AllowOverride All
+        Options FollowSymLinks
+
+        <IfModule mod_dav.c>
+            Dav off
+        </IfModule>
+    </Directory>
+
+    <Directory "{{ nextcloud_data_dir }}">
+        Require all denied
+    </Directory>
+
+    Alias /.well-known "{{ nextcloud_install_dir }}/.well-known"
+
+    RewriteEngine On
+
+    RewriteRule ^/\.well-known/(carddav|caldav)/?$ /remote.php/dav/ [R=301,L]
+    RewriteRule ^/\.well-known/(webfinger|nodeinfo)/?$ /index.php/.well-known/$1 [R=301,L]
+
+    <FilesMatch "\.php$">
+        SetHandler application/x-httpd-php
+    </FilesMatch>
+
+    ErrorLog ${APACHE_LOG_DIR}/nextcloud-error.log
+    CustomLog ${APACHE_LOG_DIR}/nextcloud-access.log combined
+</VirtualHost>
